@@ -29,7 +29,7 @@
 
 El **Sistema de Biblioteca Digital** es una solución de software orientada a resolver la desconexión operativa entre el inventario físico de una biblioteca y el registro de sus usuarios en tiempo real. 
 
-El sistema centraliza las operaciones del bibliotecario en una interfaz de consola interactiva (CLI) operada en memoria mediante estructuras dinámicas (`ArrayList`), eliminando planillas manuales y garantizando la trazabilidad de préstamos, devoluciones y disponibilidad de ejemplares.
+El sistema centraliza las operaciones del bibliotecario en una interfaz de consola interactiva (CLI) con persistencia en MySQL 8.0 mediante JDBC (el almacenamiento en memoria con `ArrayList` se usa solo en las pruebas unitarias), eliminando planillas manuales y garantizando la trazabilidad de préstamos, devoluciones y disponibilidad de ejemplares.
 
 ### 🎯 Alcance del Producto Mínimo Viable (MVP — Sprint 1)
 El primer incremento funcional se enfoca exclusivamente en las historias de usuario prioritarias (**Must Have**):
