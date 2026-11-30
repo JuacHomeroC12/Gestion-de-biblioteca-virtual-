@@ -1,0 +1,8 @@
+{
+  "name": "pruebas-prototipo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pruebas automaticas de las reglas de negocio de los prototipos HTML (Fase 5)",
+  "scripts": { "test": "node probar-reglas.js" },
+  "devDependencies": { "jsdom": "24.1.0" }
+}
