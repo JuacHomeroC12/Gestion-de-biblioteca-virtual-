@@ -125,6 +125,8 @@ Una vez realizados los commits:
 git push -u origin develop
 ```
 
+> **Aviso (Fase 6):** este procedimiento de `push` directo a `develop` fue el de la consolidación de las Fases 1 a 5. **Desde la Fase 6 se trabaja en ramas propias y todo entra a `develop` por Pull Request aprobado**; ver `docs/guia-de-trabajo-estandar/01_guia_commits_y_git/gobierno_git_y_evaluacion.md`. Nunca se usa `git push --force`.
+
 > **Nota para Juan Diego y Jhojan:** Si Juan David tiene el repositorio como privado o no les ha dado permisos de escritura, Juan David debe ir en GitHub a:  
 > **Settings -> Collaborators -> Add people** e invitarlos por su usuario o correo de GitHub para que puedan hacer `git push` directamente a `develop`.
 

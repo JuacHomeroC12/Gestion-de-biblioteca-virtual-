@@ -21,7 +21,7 @@ Esta desconexión entre registros genera tres efectos críticos:
 
 ## 2. Objetivo General
 
-Desarrollar un **Producto Mínimo Viable (MVP)** de un sistema de gestión bibliotecaria por consola (CLI) que centralice el registro de ejemplares, autores, usuarios y préstamos en una única fuente de verdad en memoria, de modo que el estado de disponibilidad de cada libro y la vigencia de cada préstamo puedan consultarse de forma inmediata, reduciendo el tiempo operativo del bibliotecario y eliminando el margen de error en el inventario.
+Desarrollar un **Producto Mínimo Viable (MVP)** de un sistema de gestión bibliotecaria por consola (CLI) en Java que centralice el registro de ejemplares, autores, usuarios y préstamos en una base de datos relacional MySQL 8.0 (con arquitectura desacoplada por repositorios), de modo que el estado de disponibilidad de cada libro y la vigencia de cada préstamo puedan consultarse de forma inmediata, reduciendo el tiempo operativo del bibliotecario y eliminando el margen de error en el inventario.
 
 ---
 
@@ -29,11 +29,21 @@ Desarrollar un **Producto Mínimo Viable (MVP)** de un sistema de gestión bibli
 
 | Código | Épica | Descripción | Historias Asociadas |
 | :---: | :--- | :--- | :--- |
-| **EP-01** | **Gestión del Catálogo** | Registro, consulta, catalogación y búsqueda de libros y autores. | HU-01, HU-02, HU-04, HU-07 |
-| **EP-02** | **Gestión de Usuarios** | Registro y habilitación de usuarios receptores de servicios de préstamo. | HU-03 |
-| **EP-03** | **Gestión de Préstamos y Devoluciones** | Control transaccional de salidas, recepciones y verificación de disponibilidad. | HU-05, HU-06, HU-09 |
-| **EP-04** | **Gestión de Penalizaciones** | Monitoreo y registro de sanciones derivadas de devoluciones extemporáneas. | HU-10 |
+| **EP-01** | **Gestión del Catálogo** | Registro, consulta, catalogación, búsqueda y ampliación de copias de libros y autores. | HU-01, HU-02, HU-04, HU-07, HU-13, HU-14 |
+| **EP-02** | **Gestión de Usuarios** | Registro, habilitación/inhabilitación y acceso de usuarios receptores de servicios de préstamo. | HU-03, HU-12 |
+| **EP-03** | **Gestión de Préstamos y Devoluciones** | Control transaccional de salidas, recepciones, reportes de vigencia y verificación de disponibilidad. | HU-05, HU-06, HU-09 |
+| **EP-04** | **Gestión de Penalizaciones y Alertas** | Monitoreo, notificaciones de vencimiento y sanciones derivadas de devoluciones extemporáneas. | HU-10, HU-11 |
 | **EP-05** | **Administración y Control de Registros** | Modificación, actualización y baja lógica controlada (`is_deleted = true`) de libros en el catálogo. | HU-08 |
+
+### 3.1. Reglas de Negocio Transversales (Referencia Rápida)
+
+| Código | Regla de Negocio |
+| :---: | :--- |
+| **RN-01** | Todo libro debe contar con un código **ISBN** único en el catálogo (`UNIQUE`). |
+| **RN-02** | Todo autor debe contar con un identificador normalizado único (**ISNI** u **ORCID** de 16 caracteres). |
+| **RN-03** | Todo usuario prestatario debe contar con un número de documento de identidad único (`6–15` dígitos). |
+| **RN-04** | Solo los usuarios con estado **Activo** (`activo = true`) pueden solicitar préstamos. |
+| **RN-05** | No se permite eliminar un libro con préstamo activo; la eliminación permitida es **baja lógica** (`is_deleted = true`) conservando el historial. |
 
 ---
 
@@ -45,16 +55,16 @@ Desarrollar un **Producto Mínimo Viable (MVP)** de un sistema de gestión bibli
 
 #### 🟢 HU-01: Registrar Libros
 - **Como:** Bibliotecario.
-- **Quiero:** Agregar un nuevo libro al catálogo indicando su ID numérico, título, autor registrado, año de publicación, ISBN y categoría temática.
+- **Quiero:** Agregar un nuevo libro al catálogo indicando su título, autor registrado, año de publicación, ISBN y categoría temática (el ID interno lo asigna automáticamente el sistema).
 - **Para:** Incorporarlo formalmente al inventario disponible para préstamo.
 > **Nota de Alcance e Inventario (MVP):** Conforme al alcance del Sprint 1, cada registro de libro representa simultáneamente la obra y su único ejemplar físico en biblioteca (1 ISBN = 1 Ejemplar). La administración de múltiples copias físicas por ISBN se contempla para iteraciones futuras (HU-14).
 - **Criterios de Aceptación (Gherkin):**
   - **CA-1 (Registro Exitoso):**  
-    *Dado que* el bibliotecario ingresa los datos completos y válidos (ID único, título, autor existente, año de publicación, ISBN único y categoría),  
+    *Dado que* el bibliotecario ingresa los datos completos y válidos (título, autor existente, año de publicación entre 1000 y el año actual, ISBN-10/13 único y categoría válida),  
     *Cuando* confirma la operación de guardado,  
-    *Entonces* el libro se almacena en memoria con el estado inicial `"Disponible"` y se emite el mensaje `"Libro registrado correctamente"`.
+    *Entonces* el libro se almacena con ID autogenerado (`AUTO_INCREMENT`), estado inicial `"Disponible"` (`is_available = true`, `is_deleted = false`) y se emite el mensaje `"Libro registrado correctamente"`.
   - **CA-2 (Campos Obligatorios Incompletos):**  
-    *Dado que* el bibliotecario intenta guardar un libro omitiendo cualquier campo requerido (título, autor, año o ISBN),  
+    *Dado que* el bibliotecario intenta guardar un libro omitiendo cualquier campo requerido (título, autor, año, ISBN o categoría),  
     *Cuando* solicita el guardado,  
     *Entonces* el sistema rechaza la transacción y muestra el mensaje `"Campo obligatorio"`.
   - **CA-3 (ISBN Duplicado - RN-01):**  
@@ -66,7 +76,7 @@ Desarrollar un **Producto Mínimo Viable (MVP)** de un sistema de gestión bibli
 
 #### 🟢 HU-02: Registrar Autores
 - **Como:** Bibliotecario.
-- **Quiero:** Registrar a un autor con su código identificador normalizado (ORCID, ISNI o ResearcherID), su nombre completo y su nacionalidad.
+- **Quiero:** Registrar a un autor con su código identificador normalizado (ORCID o ISNI de 16 caracteres), su nombre completo y su nacionalidad.
 - **Para:** Asociarlo fidedignamente a las obras del catálogo bibliográfico.
 - **Criterios de Aceptación (Gherkin):**
   - **CA-1 (Registro Exitoso):**  
@@ -101,6 +111,10 @@ Desarrollar un **Producto Mínimo Viable (MVP)** de un sistema de gestión bibli
     *Dado que* el documento de identidad ingresado ya se encuentra asignado a otro usuario registrado,  
     *Cuando* se procesa el alta,  
     *Entonces* el sistema bloquea el guardado y muestra `"Este documento ya se encuentra registrado"`.
+  - **CA-4 (Habilitación e Inhabilitación de Usuario - RN-04):**  
+    *Dado que* un usuario está registrado en el sistema,  
+    *Cuando* el bibliotecario cambia su estado entre `"Activo"` (`activo = true`) e `"Inactivo"` (`activo = false`),  
+    *Entonces* el sistema actualiza su estado para habilitar o restringir la solicitud de nuevos préstamos.
 
 ---
 
@@ -136,7 +150,7 @@ Desarrollar un **Producto Mínimo Viable (MVP)** de un sistema de gestión bibli
   - **CA-2 (Usuario Inactivo o Inhabilitado - RN-04):**  
     *Dado que* el usuario seleccionado figura inactivo en el sistema (`activo == false`),  
     *Cuando* se intenta generar el préstamo,  
-    *Entonces* el sistema rechaza la solicitud y emite `"Usuario no habilitado para préstamos"`.
+    *Entonces* el sistema rechaza la solicitud y emite `"Usuario no habilitado para préstamos. Estado actual: INACTIVO"`.
   - **CA-3 (Libro No Disponible):**  
     *Dado que* el libro seleccionado ya figura como prestado,  
     *Cuando* se solicita el préstamo,  
@@ -156,7 +170,7 @@ Desarrollar un **Producto Mínimo Viable (MVP)** de un sistema de gestión bibli
   - **CA-2 (Devolución con Retraso):**  
     *Dado que* la fecha de devolución es posterior a la fecha límite acordada,  
     *Cuando* se asienta el reintegro,  
-    *Entonces* el libro se libera a `"Disponible"`, el préstamo se cierra y el sistema emite la advertencia `"Devolución registrada con retraso"`.
+    *Entonces* el libro se libera a `"Disponible"`, el préstamo se cierra con estado `"OVERDUE"` y el sistema emite la advertencia `"Devolución registrada con retraso"`.
   - **CA-3 (Préstamo Inexistente):**  
     *Dado que* se ingresa un identificador de préstamo no registrado o ya finalizado,  
     *Cuando* se intenta procesar,  
@@ -170,7 +184,7 @@ Desarrollar un **Producto Mínimo Viable (MVP)** de un sistema de gestión bibli
 - **Para:** Localizar rápidamente la información de un ejemplar sin recorrer manualmente el catálogo.
 - **Criterios de Aceptación (Gherkin):**
   - **CA-1 (Búsqueda con Coincidencias):**  
-    *Dado que* existen libros cuyo título o autor contienen el texto ingresado,  
+    *Dado que* existen libros activos (`is_deleted = false`) cuyo título, nombre de autor o ISBN contienen el texto ingresado,  
     *Cuando* se ejecuta la búsqueda,  
     *Entonces* el sistema lista en consola todos los registros coincidentes.
   - **CA-2 (Sin Coincidencias):**  
@@ -189,10 +203,10 @@ Desarrollar un **Producto Mínimo Viable (MVP)** de un sistema de gestión bibli
     *Dado que* el bibliotecario ingresa el ID de un libro existente y suministra los nuevos valores,  
     *Cuando* confirma la actualización,  
     *Entonces* el sistema guarda los cambios y muestra `"Libro actualizado correctamente"`.
-  - **CA-2 (Baja Logica de Ejemplar):**  
-    *Dado que* el libro a dar de baja cuenta con estado "Disponible" (is_available == true y sin prestamos activos),  
+  - **CA-2 (Baja Lógica de Ejemplar):**  
+    *Dado que* el libro a dar de baja cuenta con estado `"Disponible"` (`is_available == true` y sin préstamos activos),  
     *Cuando* el bibliotecario confirma la baja del ejemplar,  
-    *Entonces* el libro se marca internamente como inactivo (is_deleted = true), desaparece del catalogo activo y se muestra "Libro dado de baja del catalogo exitosamente". El historial de prestamos del ejemplar se conserva para auditoria.
+    *Entonces* el libro se marca internamente como inactivo (`is_deleted = true`), desaparece del catálogo activo y se muestra `"Libro dado de baja del catálogo exitosamente"`. El historial de préstamos del ejemplar se conserva para auditoría.
   - **CA-3 (Bloqueo de Eliminación por Préstamo Activo - RN-05):**  
     *Dado que* el libro que se pretende eliminar se encuentra en calidad de `"No disponible"` (prestado en curso),  
     *Cuando* se intenta ejecutar la eliminación,  
@@ -208,12 +222,12 @@ Desarrollar un **Producto Mínimo Viable (MVP)** de un sistema de gestión bibli
 
 | Código | Prioridad MoSCoW | Historia de Usuario | Justificación de Postergación |
 | :---: | :---: | :--- | :--- |
-| **HU-09** | **Should Have** | **Ver Listado de Préstamos Activos:** Pantalla consolidadora de todos los préstamos vigentes ordenados por proximidad a vencer. | No bloquea el flujo transaccional directo de consulta, préstamo y devolución individual. |
-| **HU-10** | **Could Have** | **Penalizaciones por Retraso:** Imposición formal de multas o bloqueos automáticos en el perfil del usuario ante entregas tardías. | Requiere un módulo de auditoría de usuarios y reglas de cobro que exceden la complejidad de un MVP de consola en memoria. |
+| **HU-09** | **Should Have (Incluida en MVP)** | **Ver Listado de Préstamos Activos:** Pantalla consolidadora de todos los préstamos vigentes ordenados por proximidad a vencer. | Se incorpora en el Menú Opción 9 (Reportes y Alertas de Vencimiento) para dar visibilidad operativa al bibliotecario. |
+| **HU-10** | **Could Have** | **Penalizaciones por Retraso:** Imposición formal de multas o bloqueos automáticos en el perfil del usuario ante entregas tardías. | Requiere un módulo de auditoría de usuarios y reglas de cobro que exceden la complejidad del MVP. |
 | **HU-11** | **Won't Have** | **Notificaciones Automáticas por Email:** Envío de recordatorios previos al vencimiento. | Requiere integración con servidor SMTP e infraestructura de red externa. |
 | **HU-12** | **Won't Have** | **Sistema de Autenticación Multirrol (Login):** Control de acceso por credenciales para administradores, bibliotecarios y lectores. | El MVP asume operación local centralizada por un único bibliotecario de turno. |
 | **HU-13** | **Won't Have** | **Lectura Óptica de Códigos de Barras:** Escaneo por hardware de códigos en libros y carnés. | Depende de hardware periférico externo incompatible con las restricciones de desarrollo en consola básica. |
-| **HU-14** | **Won't Have** | **Gestión de Múltiples Ejemplares por ISBN:** Registro de varias copias físicas de una misma obra, cada una con su propio estado de disponibilidad. | El MVP fija la relación 1 ISBN = 1 ejemplar (RS-04); manejar varias copias exige separar obra y ejemplar en el modelo de datos. |
+| **HU-14** | **Won't Have** | **Gestión de Múltiples Ejemplares por ISBN:** Registro de varias copias físicas de una misma obra, cada una con su propio estado de disponibilidad. | El MVP fija la relación 1 ISBN = 1 ejemplar; manejar varias copias exige separar obra y ejemplar en el modelo de datos. |
 
 ### 4.3. Detalle de las Historias Complementarias (HU-09 a HU-14)
 
@@ -285,8 +299,8 @@ Desarrollar un **Producto Mínimo Viable (MVP)** de un sistema de gestión bibli
 
 | Prioridad | Historias Incluidas | Estado en MVP (Sprint 1) | Justificación Técnica de Selección |
 | :---: | :---: | :---: | :--- |
-| **Must Have** | HU-01 a HU-08 | **SÍ (100% Requerido)** | Constituyen el núcleo funcional indivisible del sistema: garantizan la creación de datos maestros (libros, autores, usuarios), el control de salidas y entradas (préstamos y devoluciones) y la integridad referencial en memoria. Sin ellas el negocio no puede operar. |
-| **Should Have** | HU-09 | **NO** | Funcionalidad de reportería global; deseable para monitoreo pero prescindible al existir consulta directa por ejemplar. |
+| **Must Have** | HU-01 a HU-08 | **SÍ (100% Requerido)** | Constituyen el núcleo funcional indivisible del sistema: garantizan la creación de datos maestros (libros, autores, usuarios), el control de salidas y entradas (préstamos y devoluciones) y la integridad referencial en base de datos. Sin ellas el negocio no puede operar. |
+| **Should Have** | HU-09 | **SÍ (Incluida en Menú Opción 9)** | Reportería rápida y alertas de préstamos activos/vencidos para monitoreo preventivo del bibliotecario. |
 | **Could Have** | HU-10 | **NO** | Control de sanciones disciplinarias complementario; el registro transaccional ya deja constancia del retraso en HU-06. |
 | **Won't Have** | HU-11 a HU-14 | **NO** | Componentes con dependencias de red, seguridad multisesión, hardware periférico y copias múltiples por ISBN, fuera de la arquitectura inicial. |
 
@@ -304,7 +318,7 @@ El sistema presenta una navegación jerárquica limpia, orientada a eventos medi
 2. Registrar nuevo autor
 3. Registrar nuevo usuario prestatario
 4. Buscar libro por ID
-5. Buscar libros por Título o Autor
+5. Buscar libros por Título, Autor o ISBN
 6. Modificar libro existente
 7. Dar de baja libro del catálogo (Baja lógica)
 8. Gestión de Préstamos y Devoluciones
@@ -314,13 +328,13 @@ El sistema presenta una navegación jerárquica limpia, orientada a eventos medi
 Seleccione una opción: 
 ```
 
-- **Opción 1 (HU-01):** Solicita `ID, Título, Identificador de Autor, Año de Publicación, ISBN y Categoría`. Asigna `disponible = true`.
+- **Opción 1 (HU-01):** Solicita `Título, Identificador o búsqueda de Autor, Año de Publicación, ISBN y Categoría` (el `ID` lo asigna el sistema vía `AUTO_INCREMENT`). Asigna `is_available = true` y `is_deleted = false`.
 - **Opción 2 (HU-02):** Solicita `Identificador normalizado (ISNI/ORCID), Nombre completo y Nacionalidad`. Registra al autor en el catálogo maestro.
-- **Opción 3 (HU-03):** Solicita `Documento de identidad, Nombre completo y Teléfono`. Da de alta al prestatario con estado inicial `activo = true`.
-- **Opción 4 (HU-04):** Solicita el ID numérico y muestra la ficha completa del ejemplar junto a los datos del autor asociado y su estado de disponibilidad.
-- **Opción 5 (HU-07):** Búsqueda abierta por coincidencia parcial de texto en título o nombre del autor.
-- **Opción 6 (HU-08):** Permite modificar título, autor o categoría manteniendo inalterado el ID base.
+- **Opción 3 (HU-03):** Solicita `Documento de identidad, Nombre completo y Teléfono`. Da de alta al prestatario con estado inicial `activo = true`, y permite consultar o cambiar su estado (habilitar/inhabilitar según `RN-04`).
+- **Opción 4 (HU-04):** Solicita el ID numérico o título y muestra la ficha completa del ejemplar junto a los datos del autor asociado y su estado de disponibilidad (incluyendo fecha límite si está prestado).
+- **Opción 5 (HU-07):** Búsqueda abierta por coincidencia parcial de texto en título, nombre del autor o código ISBN.
+- **Opción 6 (HU-08):** Permite modificar título, autor o categoría manteniendo inalterados el ID base y el ISBN.
 - **Opción 7 (HU-08):** Solicita ID del libro. Valida que cuente con estado "Disponible" (`is_available = true` y sin préstamos activos) y ejecuta la **baja lógica** (`is_deleted = true`), conservando el historial transaccional para auditoría.
 - **Opción 8 (HU-05 / HU-06):** Despliega el submenú transaccional directo: `1. Realizar Préstamo | 2. Registrar Devolución | 3. Consultar Disponibilidad | 0. Volver`.
-- **Opción 9:** Despliega submenú de reportes: `1. Listado General Activo | 2. Sólo Disponibles | 3. Préstamos en Curso | 0. Volver`.
-- **Opción 0:** Cierra ordenadamente la aplicación liberando recursos en memoria.
+- **Opción 9 (HU-09):** Despliega submenú de reportes: `1. Listado General Activo | 2. Sólo Disponibles | 3. Préstamos en Curso y Vencidos | 0. Volver`.
+- **Opción 0:** Cierra ordenadamente la aplicación liberando la conexión a base de datos y recursos de consola.

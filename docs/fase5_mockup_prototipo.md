@@ -36,7 +36,7 @@ flowchart TD
     MenuPrincipal --> Op2[2. Registrar Nuevo Autor]
     MenuPrincipal --> Op3[3. Registrar Nuevo Usuario]
     MenuPrincipal --> Op4[4. Buscar Libro por ID]
-    MenuPrincipal --> Op5[5. Buscar Libros por Título o Autor]
+    MenuPrincipal --> Op5[5. Buscar Libros por Título, Autor o ISBN]
     MenuPrincipal --> Op6[6. Modificar Libro Existente]
     MenuPrincipal --> Op7[7. Dar de Baja Libro - Baja Lógica]
     MenuPrincipal --> Op8[8. Gestión de Préstamos y Devoluciones]
@@ -97,7 +97,7 @@ Esta es la vista raíz que recibe al bibliotecario al iniciar la aplicación:
  [2] Registrar nuevo autor
  [3] Registrar nuevo usuario prestatario
  [4] Buscar libro por ID
- [5] Buscar libros por Título o Autor
+ [5] Buscar libros por Título, Autor o ISBN
  [6] Modificar datos de libro
  [7] Dar de baja libro del catálogo (Baja lógica)
  [8] Gestión de Préstamos y Devoluciones (Transacciones)
@@ -137,7 +137,7 @@ Ruta: Menú Principal > [1] Registrar Nuevo Libro en Catálogo
     [1] Novela y Ficción   [2] Ciencia y Tecnología   [3] Historia y Filosofía
  Seleccione categoría (1..N): 1
 --------------------------------------------------------------------------------
- [SISTEMA] Validando formato y unicidad de ISBN (RN-01)...
+ [SISTEMA] Validando formato y unicidad de ISBN...
  [✔ ÉXITO] Libro #5 registrado en el catálogo con estado: DISPONIBLE.
  Presione ENTER para continuar...
 ```
@@ -172,7 +172,7 @@ Ruta: Menú Principal > [2] Registrar Nuevo Autor
  Ingrese Nombre Completo del Autor: Isabel Allende
  Ingrese Nacionalidad: Chilena
 --------------------------------------------------------------------------------
- [SISTEMA] Validando unicidad de identificador (RN-02)...
+ [SISTEMA] Validando unicidad de identificador...
  [✔ ÉXITO] Autor registrado correctamente en la base de datos de autores.
  Presione ENTER para continuar...
 ```
@@ -191,7 +191,7 @@ Ruta: Menú Principal > [3] Registrar Nuevo Usuario Prestatario
  Ingrese Nombre Completo: María Fernanda López
  Ingrese Número Telefónico (10 dígitos): 3201234567
 --------------------------------------------------------------------------------
- [SISTEMA] Validando documento (RN-03)...
+ [SISTEMA] Validando documento...
  [✔ ÉXITO] Usuario registrado exitosamente con estado: ACTIVO.
  Presione ENTER para continuar...
 ```
@@ -279,7 +279,7 @@ Ruta: Menú Principal > [4] Buscar Libro por ID / Disponibilidad
 
 ---
 
-### 5.2. Búsqueda por Título o Autor con Elipsis Formal (HU-07 / RF-07 / Obs 05)
+### 5.2. Búsqueda por Título, Autor o ISBN con Elipsis Formal (HU-07 / RF-07 / Obs 05)
 Las tablas de salida se imprimen con formato tabular (`System.out.printf` / `String.format`). El ancho de cada columna se calcula a partir del texto más largo del resultado, con un tope de 30 caracteres para el título. Cuando un título supera el tope, se corta en una frontera de palabra y se completa con punto suspensivo formal (`...`), nunca a mitad de palabra sin indicarlo:
 
 ```java
@@ -298,7 +298,7 @@ Resultado en pantalla:
 
 ```text
 ================================================================================
-Ruta: Menú Principal > [5] Búsqueda por Título o Autor (Coincidencia Parcial)
+Ruta: Menú Principal > [5] Búsqueda por Título, Autor o ISBN (Coincidencia Parcial)
 [Presione 0 o ESC para volver]
 ================================================================================
  Criterio de búsqueda: "García"
@@ -473,16 +473,16 @@ flowchart TB
     end
 
     subgraph Datos["Capa de Acceso a Datos"]
-        REPO["Interfaces de repositorio<br/>LibroRepository, UsuarioRepository, PrestamoRepository"]
-        MEM["Implementación en memoria<br/>(ArrayList - MVP)"]
-        SQL["Implementación MySQL<br/>(schema.sql - Fase 4)"]
+        REPO["Interfaces de repositorio<br/>LibroRepository, AutorRepository, CategoriaRepository, UsuarioRepository, PrestamoRepository"]
+        SQL["Implementación MySQL JDBC<br/>(schema.sql - Activa en Fase 6)"]
+        MEM["Implementación en memoria<br/>(ArrayList - Pruebas unitarias / respaldo)"]
     end
 
     CLI --> CS & US & PS
     WEB -. "solo lectura" .-> CS
     CS & US & PS --> REPO
-    REPO --> MEM
-    REPO -.-> SQL
+    REPO --> SQL
+    REPO -.-> MEM
 ```
 
 **Reglas de diseño que garantizan la expansión:**
@@ -514,7 +514,7 @@ Esta sección describe la propuesta vigente: [`juan-diego-oteca/index.html`](../
 | **Autores** → Registrar Autor | HU-02 / RF-02 | `[2]` |
 | **Lectores** → Registrar Usuario | HU-03 / RF-03 | `[3]` |
 | Botón **Consultar Disponibilidad** (ficha del ejemplar con fecha límite y lector responsable cuando está prestado) | HU-04 / RF-04 | `[4]` y `[8] > [3]` |
-| **Nuevo Préstamo** (búsqueda predictiva de lector y libro; plazo de 7 a 30 días, 14 por defecto) | HU-05 / RF-05 | `[8] > [1]` |
+| **Nuevo Préstamo** (búsqueda predictiva de lector y libro; plazo de 1 a 30 días, 14 por defecto) | HU-05 / RF-05 | `[8] > [1]` |
 | Botón **Devolver** en la tabla de préstamos | HU-06 / RF-06 | `[8] > [2]` |
 | Buscador del catálogo (título, autor o ISBN, sin distinguir tildes) | HU-07 / RF-07 | `[5]` |
 | **Editar** y **Dar de baja** (baja lógica) | HU-08 / RF-08 / RN-05 | `[6]` y `[7]` |
