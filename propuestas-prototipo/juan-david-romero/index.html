@@ -2958,7 +2958,7 @@
 
       const today = todayStr();
       loan.return_date = today;
-      loan.status = "RETURNED";
+      loan.status = today <= loan.due_date ? "RETURNED" : "OVERDUE";
       saveDatabase(db);
 
       if (today <= loan.due_date) {
@@ -3284,6 +3284,7 @@
 
     function loanBadge(loan, today) {
       if (loan.status === 'RETURNED') return '<span class="badge badge-neutral">Devuelto</span>';
+      if (loan.status === 'OVERDUE') return '<span class="badge badge-warning">Devuelto con retraso</span>';
       const risk = loanRiskInfo(loan, today);
       if (risk.overdue) return '<span class="badge badge-danger">✖ Vencido</span>';
       if (risk.soon) return '<span class="badge badge-warning">⚠ Vence pronto</span>';
@@ -3360,6 +3361,7 @@
           String(b.id) === query ||
           normalizeText(b.title).includes(query) ||
           normalizeText(b.isbn).includes(query) ||
+          normalizeText(b.isbn).replace(/[-\s]/g, '').includes(query.replace(/[-\s]/g, '')) ||
           normalizeText(author ? author.name : '').includes(query);
         const matchesCat = catFilter === 'ALL' || b.category_id === parseInt(catFilter);
 
@@ -3430,7 +3432,7 @@
         const risk = loanRiskInfo(l, today);
         let matchesStatus = true;
         if (statusFilter === 'ACTIVE') matchesStatus = l.status === 'ACTIVE';
-        else if (statusFilter === 'RETURNED') matchesStatus = l.status === 'RETURNED';
+        else if (statusFilter === 'RETURNED') matchesStatus = l.status === 'RETURNED' || l.status === 'OVERDUE';
         else if (statusFilter === 'OVERDUE') matchesStatus = risk.overdue;
         else if (statusFilter === 'DUE_SOON') matchesStatus = risk.soon;
 
@@ -3446,7 +3448,7 @@
       tbody.innerHTML = filtered.map(l => {
         const book = db.books.find(b => b.id === l.book_id);
         const user = db.users.find(u => u.id === l.user_id);
-        const isReturned = l.status === 'RETURNED';
+        const isReturned = l.status !== 'ACTIVE';
         const overdue = loanRiskInfo(l, today).overdue;
 
         const actionBtns = isReturned
