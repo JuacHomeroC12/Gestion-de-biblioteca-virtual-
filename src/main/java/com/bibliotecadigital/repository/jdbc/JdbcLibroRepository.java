@@ -49,6 +49,11 @@ public class JdbcLibroRepository implements LibroRepository {
                     + "ORDER BY b.id ASC";
     private static final String SQL_LIST_ACTIVE =
             SQL_SELECT_BASE + " WHERE b.is_deleted = FALSE ORDER BY b.id ASC";
+    private static final String SQL_UPDATE =
+            "UPDATE books SET title = ?, author_id = (SELECT id FROM authors WHERE author_code = ?), "
+                    + "category_id = ? WHERE id = ?";
+    private static final String SQL_SOFT_DELETE =
+            "UPDATE books SET is_deleted = TRUE WHERE id = ? AND is_deleted = FALSE";
 
     public JdbcLibroRepository() {
     }
@@ -160,11 +165,41 @@ public class JdbcLibroRepository implements LibroRepository {
 
     @Override
     public void actualizar(Libro libro) {
-        throw new UnsupportedOperationException("Pendiente de implementar");
+        try (Connection conn = ConnectionFactory.getConnection();
+             PreparedStatement ps = conn.prepareStatement(SQL_UPDATE)) {
+            ps.setString(1, libro.getTitulo());
+            ps.setString(2, libro.getAutor().getIdentificador());
+            ps.setInt(3, libro.getCategoria().getId());
+            ps.setInt(4, libro.getId());
+            int filas = ps.executeUpdate();
+            if (filas == 0) {
+                throw new EntidadNoEncontradaException("Libro no encontrado.");
+            }
+        } catch (SQLException e) {
+            if (e.getErrorCode() == MYSQL_COLUMN_CANNOT_BE_NULL) {
+                throw new EntidadNoEncontradaException("Autor no encontrado.", e);
+            }
+            if (e.getErrorCode() == MYSQL_FOREIGN_KEY_FAIL) {
+                throw new EntidadNoEncontradaException("Categoría no encontrada.", e);
+            }
+            if (e.getErrorCode() == MYSQL_CHECK_CONSTRAINT) {
+                throw new ValidacionException("Dato inválido rechazado por la base de datos.", e);
+            }
+            throw new AccesoDatosException("Error al actualizar el libro en la base de datos.", e);
+        }
     }
 
     @Override
     public void marcarEliminado(int id) {
-        throw new UnsupportedOperationException("Pendiente de implementar");
+        try (Connection conn = ConnectionFactory.getConnection();
+             PreparedStatement ps = conn.prepareStatement(SQL_SOFT_DELETE)) {
+            ps.setInt(1, id);
+            int filas = ps.executeUpdate();
+            if (filas == 0) {
+                throw new EntidadNoEncontradaException("Libro no encontrado.");
+            }
+        } catch (SQLException e) {
+            throw new AccesoDatosException("Error al dar de baja el libro en la base de datos.", e);
+        }
     }
 }
