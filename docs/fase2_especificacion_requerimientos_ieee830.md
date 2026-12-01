@@ -24,7 +24,8 @@ El sistema a desarrollar se denomina **Sistema de Biblioteca Digital (MVP)**. Su
 - **MVP (Minimum Viable Product):** Versión funcional inicial que satisface las necesidades operativas esenciales del negocio.
 - **CLI (Command Line Interface):** Interfaz basada en texto y consola para captura y visualización de datos.
 - **POO:** Programación Orientada a Objetos.
-- **ArrayList:** Estructura de datos dinámica en Java para gestión de colecciones en memoria principal.
+- **ArrayList:** Estructura de datos dinámica en Java; en el MVP se usa en los repositorios en memoria de las pruebas unitarias (el almacenamiento real es MySQL).
+- **JDBC / MySQL:** API estándar de Java para acceder a bases de datos, y motor relacional MySQL 8.0 donde se guardan libros, autores, usuarios y préstamos.
 - **ISBN (International Standard Book Number):** Identificador comercial único de libros.
 - **ORCID (Open Researcher and Contributor ID):** Identificador único internacional para autores e investigadores.
 - **ISNI (International Standard Name Identifier):** Identificador estándar para distinguir nombres de personas o entidades creadoras.
@@ -40,7 +41,7 @@ El sistema a desarrollar se denomina **Sistema de Biblioteca Digital (MVP)**. Su
 ## 2. Descripción General
 
 ### 2.1. Perspectiva del Producto
-El software es un sistema autónomo, modular y desacoplado, diseñado para ejecutarse en un entorno local. Administra los datos en memoria mediante estructuras dinámicas de Java, sirviendo como la fuente única de verdad para el bibliotecario y reemplazando los sistemas manuales en papel.
+El software es un sistema autónomo, modular y desacoplado, diseñado para ejecutarse en un entorno local. Administra los datos en una base de datos relacional MySQL a través de repositorios JDBC, sirviendo como la fuente única de verdad para el bibliotecario y reemplazando los sistemas manuales en papel.
 
 ### 2.2. Funciones Principales del Sistema
 - **Catalogación:** Registrar, clasificar y mantener ejemplares bibliográficos y sus autores.
@@ -56,7 +57,7 @@ El software es un sistema autónomo, modular y desacoplado, diseñado para ejecu
 | **Bibliotecario** | Intermedio (operador de consola) | Ejecuta la totalidad de operaciones del MVP: altas de autores, libros y usuarios; consulta y transacciones de préstamo/devolución; edición y baja de inventario. |
 
 ### 2.4. Restricciones Generales del Sistema
-- **RS-01 (Plataforma y Almacenamiento):** Desarrollado exclusivamente en lenguaje **Java**, gestionando colecciones en memoria (`ArrayList`) sin dependencia de motores de bases de datos relacionales en esta versión.
+- **RS-01 (Plataforma y Almacenamiento):** Desarrollado en lenguaje **Java 17 o superior**, con persistencia en **MySQL 8.0** mediante JDBC, accedida a través de interfaces de repositorio. El almacenamiento en memoria (`ArrayList`) se conserva únicamente para las pruebas unitarias.
 - **RS-02 (Interfaz Operativa):** Ejecución confinada a la **consola de comandos (CLI)** estructurada en menús numéricos interactivos.
 - **RS-03 (Concurrencia):** Operación monousuario secuencial; el sistema asume un único operador en la estación de trabajo.
 - **RS-04 (Correspondencia Unívoca de Inventario):** Para el alcance del MVP, se establece una relación unívoca 1:1 entre el registro bibliográfico catalogado (`Libro`/`ISBN`) y el ejemplar físico en anaquel. Cada registro representa un único ejemplar físico en existencia. La administración de múltiples volúmenes o copias físicas asociadas a un mismo ISBN se delega a iteraciones posteriores (HU-14).
@@ -65,7 +66,7 @@ El software es un sistema autónomo, modular y desacoplado, diseñado para ejecu
 ### 2.5. Suposiciones y Dependencias
 - Se asume que el sistema es operado por un único bibliotecario a la vez, sin acceso concurrente de varios usuarios (RS-03).
 - El sistema no depende de servicios, APIs ni sistemas externos para su funcionamiento.
-- El listado consolidado de préstamos activos (HU-09) y las penalizaciones por retraso (HU-10) quedan fuera del alcance del MVP y se documentan como trabajo futuro en la Fase 1.
+- El listado de préstamos activos y vencidos (HU-09, *Should Have*) **sí** se implementa como reporte básico en la opción 9 del menú; las penalizaciones por retraso (HU-10) y las historias HU-11 a HU-14 quedan fuera del alcance del MVP y se documentan como trabajo futuro en la Fase 1.
 
 ---
 
@@ -86,7 +87,7 @@ El software es un sistema autónomo, modular y desacoplado, diseñado para ejecu
   4. El sistema valida que el ID y el ISBN no existan previamente en el catálogo (RN-01).
   5. El sistema comprueba que el identificador del autor corresponda a un autor registrado.
   6. El sistema crea el libro con el estado `disponible = true`.
-  7. El sistema almacena el objeto en memoria y emite `"Libro registrado correctamente"`.
+  7. El sistema guarda el libro en la base de datos y emite `"Libro registrado correctamente"`.
 - **Flujos de Excepción:**
   - *Campo Obligatorio Vacío:* Si se omite algún dato, el sistema emite `"Campo obligatorio"` y solicita nuevamente el ingreso.
   - *ISBN Duplicado:* Si el ISBN ya existe, el sistema bloquea el guardado con `"Registro ISBN existente"`.
@@ -136,7 +137,7 @@ El software es un sistema autónomo, modular y desacoplado, diseñado para ejecu
 - **Precondiciones:** Catálogo con al menos un libro ingresado.
 - **Flujo Normal:**
   1. El bibliotecario ingresa el ID numérico o el título del libro.
-  2. El sistema busca el ejemplar en memoria.
+  2. El sistema busca el ejemplar en la base de datos.
   3. Si el libro tiene `disponible == true`, el sistema muestra `"Disponible"` junto con los detalles de la obra.
 - **Flujos Alternativos:**
   - *Ejemplar Prestado:* Si el libro tiene `disponible == false`, el sistema indica `"No disponible (En Préstamo)"` y despliega la fecha estimada de retorno.
@@ -191,7 +192,7 @@ El software es un sistema autónomo, modular y desacoplado, diseñado para ejecu
 - **Precondiciones:** Catálogo con registros existentes.
 - **Flujo Normal:**
   1. El bibliotecario introduce un término de búsqueda (título, autor o ISBN).
-  2. El sistema filtra la colección en memoria evaluando coincidencias.
+  2. El sistema consulta la base de datos evaluando coincidencias parciales.
   3. El sistema imprime en pantalla la lista detallada de libros encontrados.
 - **Flujos de Excepción:**
   - *Sin Coincidencias:* Si no hay resultados que coincidan con el término, el sistema emite `"No encontrado"`.
@@ -225,7 +226,7 @@ El software es un sistema autónomo, modular y desacoplado, diseñado para ejecu
 | **RNF-01** | **Mantenibilidad y Arquitectura** | El sistema debe construirse aplicando rigurosamente los principios de la Programación Orientada a Objetos: encapsulamiento (atributos privados con getters/setters), separación por capas (modelo de dominio, servicios de negocio y vistas de consola). |
 | **RNF-02** | **Confiabilidad y Validación** | El sistema debe validar todas las entradas de usuario por consola (parseo seguro de enteros, control de cadenas vacías o nulas) para prevenir excepciones no controladas (`InputMismatchException`, `NullPointerException`) y garantizar que la aplicación no sufra cierres abruptos. |
 | **RNF-03** | **Usabilidad** | La interfaz de consola debe presentar menús organizados jerárquicamente, con numeración clara, confirmaciones de éxito y mensajes de error explícitos y uniformes con los criterios de aceptación. |
-| **RNF-04** | **Rendimiento** | Las operaciones de búsqueda, filtrado y actualización sobre las estructuras en memoria (`ArrayList`) deben ejecutarse con un tiempo de respuesta menor a 0.5 segundos para catálogos de hasta 1.000 registros. |
+| **RNF-04** | **Rendimiento** | Las operaciones de búsqueda, filtrado y actualización sobre la base de datos MySQL (con índices en título, nombre, estado y fecha límite) deben ejecutarse con un tiempo de respuesta menor a 0.5 segundos para catálogos de hasta 1.000 registros. |
 
 ---
 
