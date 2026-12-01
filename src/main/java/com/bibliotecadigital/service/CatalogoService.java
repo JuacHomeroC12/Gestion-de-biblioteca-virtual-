@@ -27,6 +27,7 @@ public class CatalogoService {
     static final String MSG_AUTOR_NO_ENCONTRADO = "Autor no encontrado.";
     static final String MSG_CATEGORIA_NO_ENCONTRADA = "Categoría no encontrada.";
     static final String MSG_LIBRO_NO_ENCONTRADO = "Libro no encontrado.";
+    static final String MSG_BAJA_CON_PRESTAMO = "No se puede eliminar un libro que tiene un préstamo activo.";
     static final String MSG_ISBN_DUPLICADO = "Registro ISBN existente.";
     static final String MSG_ISBN_INVALIDO = "ISBN inválido: use ISBN-10 o ISBN-13.";
 
@@ -137,6 +138,49 @@ public class CatalogoService {
     /** Busca por título, nombre de autor o ISBN. El texto vacío no se acepta. */
     public List<Libro> buscar(String texto) {
         return libros.buscar(exigirTexto(texto));
+    }
+
+    /**
+     * Cambia título, autor y/o categoría de un libro. Un valor {@code null} significa "no cambiar".
+     * El id, el ISBN, el año y la disponibilidad nunca se modifican por esta vía.
+     */
+    public Libro modificarLibro(int id, String nuevoTitulo, Autor nuevoAutor, Categoria nuevaCategoria) {
+        Libro actual = buscarPorId(id);
+        String titulo = nuevoTitulo == null ? actual.getTitulo() : exigirTextoMinimo(nuevoTitulo, "Título");
+        Autor autor = nuevoAutor == null ? actual.getAutor() : buscarAutorExistente(nuevoAutor);
+        Categoria categoria = nuevaCategoria == null
+                ? actual.getCategoria() : buscarCategoriaExistente(nuevaCategoria);
+
+        Libro actualizado = new Libro(actual.getId(), titulo, actual.getIsbn(), autor,
+                actual.getAnioPublicacion(), categoria, actual.isDisponible());
+        libros.actualizar(actualizado);
+        return actualizado;
+    }
+
+    /** Baja lógica (RN-05): solo se permite si el libro está disponible, es decir, sin préstamo activo. */
+    public void eliminarLibro(int id) {
+        Libro libro = buscarPorId(id);
+        if (!libro.isDisponible()) {
+            throw new ReglaNegocioException(MSG_BAJA_CON_PRESTAMO);
+        }
+        libros.marcarEliminado(libro.getId());
+    }
+
+    public boolean consultarDisponibilidad(int id) {
+        return buscarPorId(id).isDisponible();
+    }
+
+    /** Todos los libros activos (no dados de baja), estén prestados o no. */
+    public List<Libro> obtenerListadoGeneral() {
+        return libros.listarActivos();
+    }
+
+    public List<Libro> obtenerLibrosDisponibles() {
+        return libros.listarActivos().stream().filter(Libro::isDisponible).toList();
+    }
+
+    public List<Libro> obtenerLibrosPrestados() {
+        return libros.listarActivos().stream().filter(libro -> !libro.isDisponible()).toList();
     }
 
     // --------------------------------------------------------------- categorías
