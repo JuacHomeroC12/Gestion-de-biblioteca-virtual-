@@ -42,6 +42,11 @@ public class JdbcLibroRepository implements LibroRepository {
     private static final String SQL_FIND_BY_ID = SQL_SELECT_BASE + " WHERE b.id = ?";
     private static final String SQL_FIND_BY_ISBN =
             SQL_SELECT_BASE + " WHERE UPPER(REPLACE(REPLACE(b.isbn, '-', ''), ' ', '')) = ?";
+    private static final String SQL_SEARCH =
+            SQL_SELECT_BASE + " WHERE b.is_deleted = FALSE "
+                    + "AND (LOWER(b.title) LIKE ? OR LOWER(a.name) LIKE ? "
+                    + "OR LOWER(REPLACE(REPLACE(b.isbn, '-', ''), ' ', '')) LIKE ?) "
+                    + "ORDER BY b.id ASC";
     private static final String SQL_LIST_ACTIVE =
             SQL_SELECT_BASE + " WHERE b.is_deleted = FALSE ORDER BY b.id ASC";
 
@@ -119,7 +124,23 @@ public class JdbcLibroRepository implements LibroRepository {
 
     @Override
     public List<Libro> buscar(String texto) {
-        throw new UnsupportedOperationException("Pendiente de implementar");
+        List<Libro> libros = new ArrayList<>();
+        String patronTexto = Mapeadores.patronLike(texto);
+        String patronIsbn = Mapeadores.patronLike(Mapeadores.normalizarIsbn(texto));
+        try (Connection conn = ConnectionFactory.getConnection();
+             PreparedStatement ps = conn.prepareStatement(SQL_SEARCH)) {
+            ps.setString(1, patronTexto);
+            ps.setString(2, patronTexto);
+            ps.setString(3, patronIsbn);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    libros.add(Mapeadores.mapearLibro(rs));
+                }
+            }
+            return libros;
+        } catch (SQLException e) {
+            throw new AccesoDatosException("Error al buscar libros por título, autor o ISBN.", e);
+        }
     }
 
     @Override
