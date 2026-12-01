@@ -5,6 +5,7 @@ import com.bibliotecadigital.exception.ReglaNegocioException;
 import com.bibliotecadigital.exception.ValidacionException;
 import com.bibliotecadigital.model.Autor;
 import com.bibliotecadigital.model.Categoria;
+import com.bibliotecadigital.model.Libro;
 import com.bibliotecadigital.repository.AutorRepository;
 import com.bibliotecadigital.repository.CategoriaRepository;
 import com.bibliotecadigital.repository.LibroRepository;
@@ -25,10 +26,14 @@ public class CatalogoService {
     static final String MSG_AUTOR_DUPLICADO = "Este identificador ya se encuentra registrado para otro autor.";
     static final String MSG_AUTOR_NO_ENCONTRADO = "Autor no encontrado.";
     static final String MSG_CATEGORIA_NO_ENCONTRADA = "Categoría no encontrada.";
+    static final String MSG_ISBN_DUPLICADO = "Registro ISBN existente.";
+    static final String MSG_ISBN_INVALIDO = "ISBN inválido: use ISBN-10 o ISBN-13.";
 
     private static final int LONGITUD_MINIMA_TEXTO = 3;
+    private static final int ANIO_MINIMO = 1000;
     private static final Pattern PATRON_IDENTIFICADOR_AUTOR =
             Pattern.compile("^[0-9]{4}-?[0-9]{4}-?[0-9]{4}-?[0-9]{3}[0-9Xx]$");
+    private static final Pattern PATRON_ISBN = Pattern.compile("^([0-9]{9}[0-9X]|[0-9]{13})$");
 
     private final LibroRepository libros;
     private final AutorRepository autores;
@@ -87,6 +92,33 @@ public class CatalogoService {
                 .orElseThrow(() -> new EntidadNoEncontradaException(MSG_AUTOR_NO_ENCONTRADO));
     }
 
+    // ------------------------------------------------------------------- libros
+
+    /**
+     * Registra un libro nuevo. Valida título, ISBN y año; exige que el autor y la categoría
+     * ya existan y que el ISBN no esté repetido (RN-01). El libro nace disponible y no eliminado.
+     */
+    public Libro registrarLibro(Libro libro) {
+        if (libro == null) {
+            throw new ValidacionException(MSG_CAMPO_OBLIGATORIO);
+        }
+        String titulo = exigirTextoMinimo(libro.getTitulo(), "Título");
+        String isbn = normalizarIsbn(libro.getIsbn());
+        int anio = validarAnio(libro.getAnioPublicacion());
+        Autor autor = buscarAutorExistente(libro.getAutor());
+        Categoria categoria = buscarCategoriaExistente(libro.getCategoria());
+
+        if (libros.buscarPorIsbn(isbn).isPresent()) {
+            throw new ReglaNegocioException(MSG_ISBN_DUPLICADO);
+        }
+        try {
+            return libros.guardar(new Libro(0, titulo, isbn, autor, anio, categoria, true));
+        } catch (ReglaNegocioException e) {
+            // Otro proceso pudo registrar el mismo ISBN entre la consulta y el guardado.
+            throw new ReglaNegocioException(MSG_ISBN_DUPLICADO, e);
+        }
+    }
+
     // --------------------------------------------------------------- categorías
 
     public List<Categoria> listarCategorias() {
@@ -119,7 +151,39 @@ public class CatalogoService {
         return limpio;
     }
 
-    private int anioActual() {
-        return LocalDate.now(reloj).getYear();
+    /**
+     * Quita guiones y espacios del ISBN, lo pasa a mayúsculas y comprueba el formato
+     * (ISBN-10 o ISBN-13). El libro se guarda con este valor normalizado.
+     */
+    private static String normalizarIsbn(String isbn) {
+        String normalizado = exigirTexto(isbn).replaceAll("[-\\s]", "").toUpperCase();
+        if (!PATRON_ISBN.matcher(normalizado).matches()) {
+            throw new ValidacionException(MSG_ISBN_INVALIDO);
+        }
+        return normalizado;
+    }
+
+    private int validarAnio(int anio) {
+        int actual = LocalDate.now(reloj).getYear();
+        if (anio < ANIO_MINIMO || anio > actual) {
+            throw new ValidacionException(
+                    "Año de publicación inválido: debe estar entre " + ANIO_MINIMO + " y " + actual + ".");
+        }
+        return anio;
+    }
+
+    /** Devuelve el autor guardado que corresponde al indicado; si no existe, lanza no encontrado. */
+    private Autor buscarAutorExistente(Autor autor) {
+        if (autor == null) {
+            throw new ValidacionException(MSG_CAMPO_OBLIGATORIO);
+        }
+        return buscarAutorPorIdentificador(autor.getIdentificador());
+    }
+
+    private Categoria buscarCategoriaExistente(Categoria categoria) {
+        if (categoria == null) {
+            throw new ValidacionException(MSG_CAMPO_OBLIGATORIO);
+        }
+        return buscarCategoria(categoria.getId());
     }
 }
