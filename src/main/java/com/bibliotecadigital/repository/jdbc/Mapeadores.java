@@ -3,6 +3,7 @@ package com.bibliotecadigital.repository.jdbc;
 import com.bibliotecadigital.model.Autor;
 import com.bibliotecadigital.model.Categoria;
 import com.bibliotecadigital.model.Libro;
+import com.bibliotecadigital.model.Usuario;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Locale;
@@ -49,6 +50,14 @@ final class Mapeadores {
                 rs.getBoolean("book_available"));
         libro.setEliminado(rs.getBoolean("book_deleted"));
         return libro;
+    }
+
+    static Usuario mapearUsuario(ResultSet rs) throws SQLException {
+        return new Usuario(
+                rs.getString("document_number"),
+                rs.getString("full_name"),
+                rs.getString("phone"),
+                rs.getBoolean("is_active"));
     }
 
     /**
