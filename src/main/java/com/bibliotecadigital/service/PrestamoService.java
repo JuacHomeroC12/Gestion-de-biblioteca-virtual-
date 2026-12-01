@@ -11,7 +11,9 @@ import com.bibliotecadigital.repository.PrestamoRepository;
 import com.bibliotecadigital.repository.UsuarioRepository;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Reglas de negocio de préstamos y devoluciones.
@@ -77,6 +79,26 @@ public class PrestamoService {
         Prestamo prestamo = prestamos.buscarActivoPorLibro(idLibro)
                 .orElseThrow(() -> new EntidadNoEncontradaException(MSG_SIN_PRESTAMO_ACTIVO));
         return cerrar(prestamo);
+    }
+
+    public Optional<Prestamo> buscarPrestamoActivoPorLibro(int idLibro) {
+        return prestamos.buscarActivoPorLibro(idLibro);
+    }
+
+    public List<Prestamo> obtenerPrestamosActivos() {
+        return prestamos.listarActivos();
+    }
+
+    /** Préstamos activos cuya fecha límite ya pasó. No se guardan en la BD: se calculan al consultar. */
+    public List<Prestamo> obtenerPrestamosVencidos() {
+        return prestamos.listarActivos().stream().filter(this::estaVencido).toList();
+    }
+
+    /** Un préstamo está vencido si sigue activo y su fecha límite es anterior a hoy. */
+    public boolean estaVencido(Prestamo prestamo) {
+        Objects.requireNonNull(prestamo, "prestamo");
+        return Prestamo.ESTADO_ACTIVO.equals(prestamo.getEstado())
+                && prestamo.getFechaLimiteDevolucion().isBefore(LocalDate.now(reloj));
     }
 
     // ---------------------------------------------------------------- utilidades
