@@ -7,7 +7,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.Map;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -89,5 +92,13 @@ class ConnectionFactoryTest {
         Map<String, String> values = ConnectionFactory.loadDotEnv(missing);
 
         assertTrue(values.isEmpty());
+    }
+
+    @Test
+    @Tag("integracion")
+    void getConnectionAbreConexionValidaContraMysql() throws SQLException {
+        try (Connection connection = ConnectionFactory.getConnection()) {
+            assertTrue(connection.isValid(2));
+        }
     }
 }
