@@ -26,6 +26,7 @@ public class CatalogoService {
     static final String MSG_AUTOR_DUPLICADO = "Este identificador ya se encuentra registrado para otro autor.";
     static final String MSG_AUTOR_NO_ENCONTRADO = "Autor no encontrado.";
     static final String MSG_CATEGORIA_NO_ENCONTRADA = "Categoría no encontrada.";
+    static final String MSG_LIBRO_NO_ENCONTRADO = "Libro no encontrado.";
     static final String MSG_ISBN_DUPLICADO = "Registro ISBN existente.";
     static final String MSG_ISBN_INVALIDO = "ISBN inválido: use ISBN-10 o ISBN-13.";
 
@@ -119,6 +120,25 @@ public class CatalogoService {
         }
     }
 
+    /** Busca un libro activo por su id; si no existe o está dado de baja, lanza no encontrado. */
+    public Libro buscarPorId(int id) {
+        return libros.buscarPorId(id)
+                .filter(libro -> !libro.isEliminado())
+                .orElseThrow(() -> new EntidadNoEncontradaException(MSG_LIBRO_NO_ENCONTRADO));
+    }
+
+    /** Busca por ISBN con o sin guiones: {@code 978-0307474728} y {@code 9780307474728} son el mismo. */
+    public Libro buscarPorIsbn(String isbn) {
+        return libros.buscarPorIsbn(limpiarIsbn(isbn))
+                .filter(libro -> !libro.isEliminado())
+                .orElseThrow(() -> new EntidadNoEncontradaException(MSG_LIBRO_NO_ENCONTRADO));
+    }
+
+    /** Busca por título, nombre de autor o ISBN. El texto vacío no se acepta. */
+    public List<Libro> buscar(String texto) {
+        return libros.buscar(exigirTexto(texto));
+    }
+
     // --------------------------------------------------------------- categorías
 
     public List<Categoria> listarCategorias() {
@@ -156,11 +176,16 @@ public class CatalogoService {
      * (ISBN-10 o ISBN-13). El libro se guarda con este valor normalizado.
      */
     private static String normalizarIsbn(String isbn) {
-        String normalizado = exigirTexto(isbn).replaceAll("[-\\s]", "").toUpperCase();
+        String normalizado = limpiarIsbn(isbn);
         if (!PATRON_ISBN.matcher(normalizado).matches()) {
             throw new ValidacionException(MSG_ISBN_INVALIDO);
         }
         return normalizado;
+    }
+
+    /** Quita guiones y espacios y pasa a mayúsculas, sin comprobar el formato (sirve para buscar). */
+    private static String limpiarIsbn(String isbn) {
+        return exigirTexto(isbn).replaceAll("[-\\s]", "").toUpperCase();
     }
 
     private int validarAnio(int anio) {
