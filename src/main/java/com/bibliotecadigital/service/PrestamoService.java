@@ -27,6 +27,7 @@ public class PrestamoService {
     static final String MSG_USUARIO_NO_ENCONTRADO = "Usuario no encontrado.";
     static final String MSG_USUARIO_INACTIVO = "Usuario no habilitado para préstamos. Estado actual: INACTIVO.";
     static final String MSG_LIBRO_NO_ENCONTRADO = "Libro no encontrado.";
+    static final String MSG_SIN_PRESTAMO_ACTIVO = "No existe un préstamo activo para este libro.";
     static final String MSG_LIBRO_PRESTADO =
             "El libro seleccionado no cuenta con existencias disponibles para préstamo.";
 
@@ -60,7 +61,32 @@ public class PrestamoService {
         return prestamos.registrar(nuevo);
     }
 
+    /**
+     * Cierra un préstamo activo por su id. Devuelve el préstamo ya cerrado: la interfaz mira su
+     * {@code estado} ({@code RETURNED} o {@code OVERDUE}) para decir si fue a tiempo o con retraso.
+     */
+    public Prestamo registrarDevolucion(int idPrestamo) {
+        Prestamo prestamo = prestamos.buscarPorId(idPrestamo)
+                .filter(encontrado -> Prestamo.ESTADO_ACTIVO.equals(encontrado.getEstado()))
+                .orElseThrow(() -> new EntidadNoEncontradaException(MSG_SIN_PRESTAMO_ACTIVO));
+        return cerrar(prestamo);
+    }
+
+    /** Igual que {@link #registrarDevolucion(int)}, pero buscando el préstamo activo por el id del libro (HU-06). */
+    public Prestamo registrarDevolucionPorLibro(int idLibro) {
+        Prestamo prestamo = prestamos.buscarActivoPorLibro(idLibro)
+                .orElseThrow(() -> new EntidadNoEncontradaException(MSG_SIN_PRESTAMO_ACTIVO));
+        return cerrar(prestamo);
+    }
+
     // ---------------------------------------------------------------- utilidades
+
+    /** Fija la fecha de devolución de hoy, calcula el estado final y deja que el repositorio lo guarde junto. */
+    private Prestamo cerrar(Prestamo prestamo) {
+        prestamo.finalizarPrestamo(LocalDate.now(reloj));
+        prestamos.registrarDevolucion(prestamo);
+        return prestamo;
+    }
 
     private static void validarDias(int dias) {
         if (dias < DIAS_MINIMOS_PRESTAMO || dias > MAX_DIAS_PRESTAMO) {
